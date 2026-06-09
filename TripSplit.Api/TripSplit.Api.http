@@ -1,0 +1,6 @@
+@TripSplit.Api_HostAddress = http://localhost:5035
+
+GET {{TripSplit.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

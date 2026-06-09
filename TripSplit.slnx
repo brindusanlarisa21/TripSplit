@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="TripSplit.Api/TripSplit.Api.csproj" Id="e14d90a1-d2f0-4079-9eb6-927217b2b162" />
+  <Project Path="TripSplit.Common/TripSplit.Common.csproj" Id="bb28dd13-35ba-47b4-899d-5eb86c5367b5" />
+  <Project Path="TripSplit.Service/TripSplit.Service.csproj" Id="aecec17a-810d-42d5-8949-88534f058433" />
+</Solution>
