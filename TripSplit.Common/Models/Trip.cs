@@ -18,5 +18,5 @@ public class Trip
     public User CreatedBy { get; set; } = null!;
     public ICollection<TripMember> Members { get; set; } = new List<TripMember>();
     public ICollection<Activity> Activities { get; set; } = new List<Activity>();
-    //public ICollection<Expense> Expenses { get; set; } = new List<Expense>();
+    public ICollection<Expense> Expenses { get; set; } = new List<Expense>();
 }

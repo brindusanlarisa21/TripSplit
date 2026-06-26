@@ -159,6 +159,15 @@ public class TripService : ITripService
         var memberToRemove = trip.Members.FirstOrDefault(m => m.UserId == memberUserId)
             ?? throw new Exception("Member not found.");
 
+        var hasUnsettledDebt = await _db.Expenses
+            .Where(e => e.TripId == tripId)
+            .AnyAsync(e =>
+                (e.PaidByUserId != memberUserId && e.Splits.Any(s => s.UserId == memberUserId && !s.IsSettled)) ||
+                (e.PaidByUserId == memberUserId && e.Splits.Any(s => s.UserId != memberUserId && !s.IsSettled)));
+
+        if (hasUnsettledDebt)
+            throw new Exception("This member has unsettled payments. Settle all debts before removing them from the trip.");
+
         _db.TripMembers.Remove(memberToRemove);
         await _db.SaveChangesAsync();
     }

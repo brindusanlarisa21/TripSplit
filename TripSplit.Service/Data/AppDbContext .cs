@@ -13,6 +13,8 @@ public class AppDbContext : DbContext
     public DbSet<Trip> Trips => Set<Trip>();
     public DbSet<TripMember> TripMembers => Set<TripMember>();
     public DbSet<Activity> Activities => Set<Activity>();
+    public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<ExpenseSplit> ExpenseSplits => Set<ExpenseSplit>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -82,6 +84,30 @@ public class AppDbContext : DbContext
             .HasOne(a => a.CreatedBy)
             .WithMany()
             .HasForeignKey(a => a.CreatedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Expense>()
+            .HasOne(e => e.Trip)
+            .WithMany(t => t.Expenses)
+            .HasForeignKey(e => e.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Expense>()
+            .HasOne(e => e.PaidBy)
+            .WithMany(u => u.Expenses)
+            .HasForeignKey(e => e.PaidByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ExpenseSplit>()
+            .HasOne(s => s.Expense)
+            .WithMany(e => e.Splits)
+            .HasForeignKey(s => s.ExpenseId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ExpenseSplit>()
+            .HasOne(s => s.User)
+            .WithMany(u => u.ExpenseSplits)
+            .HasForeignKey(s => s.UserId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

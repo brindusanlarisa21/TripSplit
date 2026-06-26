@@ -12,5 +12,6 @@ public class User
     // Navigation properties
     public ICollection<PasswordResetToken> PasswordResetTokens { get; set; } = new List<PasswordResetToken>();
     public ICollection<TripMember> TripMembers { get; set; } = new List<TripMember>();
-    //public ICollection<Expense> Expenses { get; set; } = new List<Expense>();
+    public ICollection<Expense> Expenses { get; set; } = new List<Expense>();
+    public ICollection<ExpenseSplit> ExpenseSplits { get; set; } = new List<ExpenseSplit>();
 }

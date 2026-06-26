@@ -76,6 +76,71 @@ namespace TripSplit.Service.Migrations
                     b.ToTable("Activities");
                 });
 
+            modelBuilder.Entity("TripSplit.Common.Models.Expense", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PaidByUserId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("TripId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaidByUserId");
+
+                    b.HasIndex("TripId");
+
+                    b.ToTable("Expenses");
+                });
+
+            modelBuilder.Entity("TripSplit.Common.Models.ExpenseSplit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric");
+
+                    b.Property<int>("ExpenseId")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsSettled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpenseId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("ExpenseSplits");
+                });
+
             modelBuilder.Entity("TripSplit.Common.Models.PasswordResetToken", b =>
                 {
                     b.Property<int>("Id")
@@ -228,6 +293,44 @@ namespace TripSplit.Service.Migrations
                     b.Navigation("Trip");
                 });
 
+            modelBuilder.Entity("TripSplit.Common.Models.Expense", b =>
+                {
+                    b.HasOne("TripSplit.Common.Models.User", "PaidBy")
+                        .WithMany("Expenses")
+                        .HasForeignKey("PaidByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TripSplit.Common.Models.Trip", "Trip")
+                        .WithMany("Expenses")
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PaidBy");
+
+                    b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("TripSplit.Common.Models.ExpenseSplit", b =>
+                {
+                    b.HasOne("TripSplit.Common.Models.Expense", "Expense")
+                        .WithMany("Splits")
+                        .HasForeignKey("ExpenseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TripSplit.Common.Models.User", "User")
+                        .WithMany("ExpenseSplits")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Expense");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("TripSplit.Common.Models.PasswordResetToken", b =>
                 {
                     b.HasOne("TripSplit.Common.Models.User", "User")
@@ -269,15 +372,26 @@ namespace TripSplit.Service.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("TripSplit.Common.Models.Expense", b =>
+                {
+                    b.Navigation("Splits");
+                });
+
             modelBuilder.Entity("TripSplit.Common.Models.Trip", b =>
                 {
                     b.Navigation("Activities");
+
+                    b.Navigation("Expenses");
 
                     b.Navigation("Members");
                 });
 
             modelBuilder.Entity("TripSplit.Common.Models.User", b =>
                 {
+                    b.Navigation("ExpenseSplits");
+
+                    b.Navigation("Expenses");
+
                     b.Navigation("PasswordResetTokens");
 
                     b.Navigation("TripMembers");
