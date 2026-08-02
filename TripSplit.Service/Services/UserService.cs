@@ -22,4 +22,23 @@ public class UserService : IUserService
             .Select(u => new UserSearchResultDto(u.Id, u.Name, u.Email, u.AvatarUrl))
             .ToListAsync();
     }
+
+    public async Task<ProfileResponseDto> GetProfileAsync(int userId)
+    {
+        var user = await _db.Users.FindAsync(userId)
+            ?? throw new Exception("User not found.");
+        return new ProfileResponseDto(user.Name, user.Email, user.PaymentLink);
+    }
+
+    public async Task<ProfileResponseDto> UpdateProfileAsync(int userId, UpdateProfileDto dto)
+    {
+        var user = await _db.Users.FindAsync(userId)
+            ?? throw new Exception("User not found.");
+
+        user.Name = dto.Name.Trim();
+        if (dto.PaymentLink != null)
+            user.PaymentLink = dto.PaymentLink.Trim() == "" ? null : dto.PaymentLink.Trim();
+        await _db.SaveChangesAsync();
+        return new ProfileResponseDto(user.Name, user.Email, user.PaymentLink);
+    }
 }

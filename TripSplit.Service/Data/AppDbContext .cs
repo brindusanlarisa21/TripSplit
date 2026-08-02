@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using TripSplit.Common.Enums;
 using TripSplit.Common.Models;
 
 namespace TripSplit.Service.Data;
@@ -15,6 +16,10 @@ public class AppDbContext : DbContext
     public DbSet<Activity> Activities => Set<Activity>();
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<ExpenseSplit> ExpenseSplits => Set<ExpenseSplit>();
+    public DbSet<Settlement> Settlements => Set<Settlement>();
+    public DbSet<Message> Messages => Set<Message>();
+    public DbSet<ActivityProposal> ActivityProposals => Set<ActivityProposal>();
+    public DbSet<ProposalVote> ProposalVotes => Set<ProposalVote>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -109,5 +114,75 @@ public class AppDbContext : DbContext
             .WithMany(u => u.ExpenseSplits)
             .HasForeignKey(s => s.UserId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Settlement>()
+            .HasOne(s => s.Trip)
+            .WithMany()
+            .HasForeignKey(s => s.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Settlement>()
+            .HasOne(s => s.FromUser)
+            .WithMany()
+            .HasForeignKey(s => s.FromUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Settlement>()
+            .HasOne(s => s.ToUser)
+            .WithMany()
+            .HasForeignKey(s => s.ToUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Settlement>()
+            .Property(s => s.Method)
+            .HasConversion<string>();
+
+        modelBuilder.Entity<Settlement>()
+            .Property(s => s.Status)
+            .HasConversion<string>();
+
+        modelBuilder.Entity<Message>()
+            .HasOne(m => m.Trip)
+            .WithMany()
+            .HasForeignKey(m => m.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Message>()
+            .HasOne(m => m.User)
+            .WithMany()
+            .HasForeignKey(m => m.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ActivityProposal>()
+            .HasOne(p => p.Trip)
+            .WithMany()
+            .HasForeignKey(p => p.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ActivityProposal>()
+            .HasOne(p => p.ProposedBy)
+            .WithMany()
+            .HasForeignKey(p => p.ProposedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ActivityProposal>()
+            .Property(p => p.Status)
+            .HasConversion<string>();
+
+        modelBuilder.Entity<ProposalVote>()
+            .HasOne(v => v.Proposal)
+            .WithMany(p => p.Votes)
+            .HasForeignKey(v => v.ProposalId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ProposalVote>()
+            .HasOne(v => v.User)
+            .WithMany()
+            .HasForeignKey(v => v.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<ProposalVote>()
+            .HasIndex(v => new { v.ProposalId, v.UserId })
+            .IsUnique();
     }
 }

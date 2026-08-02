@@ -10,6 +10,14 @@ public record CreateExpenseDto(
 
 public record SettleDebtDto(int FromUserId, int ToUserId);
 
+public record UpdateExpenseDto(
+    string? Title,
+    decimal? Amount,
+    string? Category,
+    int? PaidByUserId,
+    List<int>? SplitAmong
+);
+
 public record ExpenseResponseDto(
     int Id,
     string Title,
@@ -17,10 +25,11 @@ public record ExpenseResponseDto(
     string Category,
     int PaidByUserId,
     string PaidByName,
-    decimal YourShare,
+    decimal YourShare,   // for payer: sum others owe you; for others: your own share
     bool YouPaid,
     bool Settled,
     string Currency,
+    int SplitCount,
     DateTime CreatedAt
 );
 
@@ -38,5 +47,6 @@ public record DebtDto(
     string ToName,
     decimal Amount,
     string Currency,
-    bool Settled
+    bool Settled,
+    string? ToPaymentLink
 );

@@ -77,6 +77,20 @@ public class ExpensesController : ControllerBase
         }
     }
 
+    [HttpPut("{expenseId}")]
+    public async Task<IActionResult> UpdateExpense(int tripId, int expenseId, UpdateExpenseDto dto)
+    {
+        try
+        {
+            var expense = await _expenseService.UpdateExpenseAsync(tripId, expenseId, dto, GetUserId());
+            return Ok(expense);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
     [HttpPost("settle")]
     public async Task<IActionResult> SettleDebt(int tripId, SettleDebtDto dto)
     {

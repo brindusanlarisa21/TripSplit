@@ -74,9 +74,9 @@ public class ExpenseService : IExpenseService
             var net = aOwesB - bOwesA;
 
             if (net > 0.005m && members.ContainsKey(a) && members.ContainsKey(b))
-                debts.Add(new DebtDto(a, members[a].Name, b, members[b].Name, Math.Round(net, 2), "USD", false));
+                debts.Add(new DebtDto(a, members[a].Name, b, members[b].Name, Math.Round(net, 2), "USD", false, members[b].PaymentLink));
             else if (net < -0.005m && members.ContainsKey(a) && members.ContainsKey(b))
-                debts.Add(new DebtDto(b, members[b].Name, a, members[a].Name, Math.Round(-net, 2), "USD", false));
+                debts.Add(new DebtDto(b, members[b].Name, a, members[a].Name, Math.Round(-net, 2), "USD", false, members[a].PaymentLink));
         }
 
         var youOwe = debts.Where(d => d.FromUserId == userId).Sum(d => d.Amount);
@@ -169,6 +169,68 @@ public class ExpenseService : IExpenseService
         await _db.SaveChangesAsync();
     }
 
+    public async Task<ExpenseResponseDto> UpdateExpenseAsync(int tripId, int expenseId, UpdateExpenseDto dto, int userId)
+    {
+        await EnsureMemberAsync(tripId, userId);
+
+        var expense = await _db.Expenses
+            .Include(e => e.PaidBy)
+            .Include(e => e.Splits)
+            .FirstOrDefaultAsync(e => e.Id == expenseId && e.TripId == tripId)
+            ?? throw new Exception("Expense not found.");
+
+        // Only the current payer or an admin can edit
+        if (expense.PaidByUserId != userId)
+        {
+            var member = await _db.TripMembers
+                .FirstOrDefaultAsync(m => m.TripId == tripId && m.UserId == userId)
+                ?? throw new Exception("Access denied.");
+            if (member.Role != TripRole.Admin)
+                throw new Exception("Only the payer or a trip admin can edit this expense.");
+        }
+
+        if (dto.Title != null) expense.Title = dto.Title;
+        if (dto.Amount.HasValue)
+        {
+            if (dto.Amount.Value <= 0) throw new Exception("Amount must be greater than zero.");
+            expense.Amount = dto.Amount.Value;
+        }
+        if (dto.Category != null)
+        {
+            if (!Enum.TryParse<ExpenseCategory>(dto.Category, true, out var category))
+                throw new Exception("Invalid category.");
+            expense.Category = category;
+        }
+        if (dto.PaidByUserId.HasValue) expense.PaidByUserId = dto.PaidByUserId.Value;
+
+        if (dto.SplitAmong != null)
+        {
+            var splitUserIds = dto.SplitAmong.Distinct().ToList();
+            if (splitUserIds.Count == 0) throw new Exception("At least one person must be in the split.");
+
+            var splitAmount = Math.Round(expense.Amount / splitUserIds.Count, 2);
+
+            _db.ExpenseSplits.RemoveRange(expense.Splits);
+            expense.Splits = splitUserIds.Select(uid => new ExpenseSplit
+            {
+                UserId = uid,
+                Amount = splitAmount,
+            }).ToList();
+        }
+        else if (dto.Amount.HasValue)
+        {
+            // Re-calculate split amounts if amount changed but split list didn't
+            var splitAmount = Math.Round(expense.Amount / expense.Splits.Count, 2);
+            foreach (var s in expense.Splits) s.Amount = splitAmount;
+        }
+
+        await _db.SaveChangesAsync();
+
+        await _db.Entry(expense).Reference(e => e.PaidBy).LoadAsync();
+
+        return MapToDto(expense, userId);
+    }
+
     private async Task EnsureMemberAsync(int tripId, int userId)
     {
         var isMember = await _db.TripMembers.AnyAsync(m => m.TripId == tripId && m.UserId == userId);
@@ -182,10 +244,20 @@ public class ExpenseService : IExpenseService
         var youPaid = e.PaidByUserId == userId;
 
         bool settled;
+        decimal yourShare;
+
         if (youPaid)
-            settled = e.Splits.Where(s => s.UserId != userId).All(s => s.IsSettled);
+        {
+            // What others owe you = sum of all non-payer splits
+            var otherSplits = e.Splits.Where(s => s.UserId != userId).ToList();
+            yourShare = otherSplits.Sum(s => s.Amount);
+            settled = otherSplits.Count == 0 || otherSplits.All(s => s.IsSettled);
+        }
         else
+        {
+            yourShare = userSplit?.Amount ?? 0;
             settled = userSplit?.IsSettled ?? false;
+        }
 
         return new ExpenseResponseDto(
             e.Id,
@@ -194,10 +266,11 @@ public class ExpenseService : IExpenseService
             e.Category.ToString().ToLower(),
             e.PaidByUserId,
             e.PaidBy?.Name ?? string.Empty,
-            userSplit?.Amount ?? 0,
+            yourShare,
             youPaid,
             settled,
             "USD",
+            e.Splits.Count,
             e.CreatedAt
         );
     }
