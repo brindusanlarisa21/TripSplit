@@ -26,6 +26,8 @@ public class TripService : ITripService
             StartDate = dto.StartDate,
             EndDate = dto.EndDate,
             CoverImageUrl = dto.CoverImageUrl,
+            Budget = dto.Budget,
+            Currency = string.IsNullOrWhiteSpace(dto.Currency) ? "EUR" : dto.Currency,
             CreatedByUserId = userId
         };
 
@@ -92,6 +94,8 @@ public class TripService : ITripService
         trip.StartDate = dto.StartDate;
         trip.EndDate = dto.EndDate;
         trip.CoverImageUrl = dto.CoverImageUrl;
+        trip.Budget = dto.Budget;
+        if (!string.IsNullOrWhiteSpace(dto.Currency)) trip.Currency = dto.Currency;
 
         await _db.SaveChangesAsync();
         return MapToDto(trip);
@@ -180,6 +184,8 @@ public class TripService : ITripService
         trip.StartDate,
         trip.EndDate,
         trip.CoverImageUrl,
+        trip.Budget,
+        trip.Currency,
         trip.CreatedAt,
         trip.CreatedByUserId,
         trip.Members.Select(m => new TripMemberDto(

@@ -1,0 +1,59 @@
+namespace TripSplit.Service.DTOs;
+
+// ---- Invites ----
+
+public record InviteResponseDto(
+    string Token,
+    string Url,
+    string Code,
+    DateTime ExpiresAt
+);
+
+public record InvitePreviewDto(
+    int TripId,
+    string TripTitle,
+    string Destination,
+    DateTime StartDate,
+    DateTime EndDate,
+    int MemberCount,
+    string InvitedByName
+);
+
+// ---- Checklist ----
+
+public record CreateChecklistItemDto(string Text, int? AssignedUserId);
+
+public record UpdateChecklistItemDto(string? Text, bool? Done, int? AssignedUserId);
+
+public record ChecklistItemDto(
+    int Id,
+    string Text,
+    bool Done,
+    int? AssignedUserId,
+    string? AssignedUserName,
+    int SortOrder
+);
+
+// ---- Documents ----
+
+public record CreateDocumentDto(
+    string Title,
+    string Kind,
+    string? Note,
+    string? FileUrl,
+    DateTime? ExpiresAt,
+    int? OwnerUserId
+);
+
+public record DocumentDto(
+    int Id,
+    string Title,
+    string Kind,
+    string? Note,
+    string? FileUrl,
+    DateTime? ExpiresAt,
+    int? OwnerUserId,
+    string? OwnerUserName,
+    bool IsExpiringSoon,
+    DateTime CreatedAt
+);

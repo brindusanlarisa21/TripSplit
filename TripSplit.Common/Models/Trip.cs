@@ -11,6 +11,8 @@ public class Trip
     public string Destination { get; set; } = string.Empty;
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
+    public decimal? Budget { get; set; }
+    public string Currency { get; set; } = "EUR";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public int CreatedByUserId { get; set; }
 

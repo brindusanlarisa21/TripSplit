@@ -1,0 +1,277 @@
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using TripSplit.Common.Enums;
+using TripSplit.Common.Models;
+using TripSplit.Service.Data;
+using TripSplit.Service.DTOs;
+using TripSplit.Service.Interfaces;
+
+namespace TripSplit.Service.Services;
+
+public class GroupService : IGroupService
+{
+    private readonly AppDbContext _db;
+    private readonly string _frontendBaseUrl;
+
+    // Ambiguous characters (0/O, 1/I/L) are left out so codes can be read out loud.
+    private const string CodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    private const int InviteDays = 14;
+
+    public GroupService(AppDbContext db, IConfiguration config)
+    {
+        _db = db;
+        _frontendBaseUrl = config["Frontend:BaseUrl"]?.TrimEnd('/') ?? "http://localhost:5173";
+    }
+
+    // ---------------- helpers ----------------
+
+    private async Task<TripMember> RequireMemberAsync(int tripId, int userId) =>
+        await _db.TripMembers.FirstOrDefaultAsync(m => m.TripId == tripId && m.UserId == userId)
+            ?? throw new Exception("Access denied.");
+
+    private async Task RequireAdminAsync(int tripId, int userId)
+    {
+        var member = await RequireMemberAsync(tripId, userId);
+        if (member.Role != TripRole.Admin)
+            throw new Exception("Only admins can do this.");
+    }
+
+    private static string NewCode()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(8);
+        return new string(bytes.Select(b => CodeAlphabet[b % CodeAlphabet.Length]).ToArray());
+    }
+
+    private InviteResponseDto MapInvite(TripInvite invite) => new(
+        invite.Token,
+        $"{_frontendBaseUrl}/invite/{invite.Token}",
+        $"{invite.Token[..4]}-{invite.Token[4..]}",
+        invite.ExpiresAt
+    );
+
+    // ---------------- invites ----------------
+
+    public async Task<InviteResponseDto?> GetActiveInviteAsync(int tripId, int userId)
+    {
+        await RequireMemberAsync(tripId, userId);
+
+        var invite = await _db.TripInvites
+            .Where(i => i.TripId == tripId && !i.Revoked && i.ExpiresAt > DateTime.UtcNow)
+            .OrderByDescending(i => i.CreatedAt)
+            .FirstOrDefaultAsync();
+
+        return invite is null ? null : MapInvite(invite);
+    }
+
+    public async Task<InviteResponseDto> CreateInviteAsync(int tripId, int userId)
+    {
+        await RequireAdminAsync(tripId, userId);
+
+        // Reuse a still-valid link so the code stays stable between visits.
+        var existing = await GetActiveInviteAsync(tripId, userId);
+        if (existing is not null) return existing;
+
+        string token;
+        do { token = NewCode(); }
+        while (await _db.TripInvites.AnyAsync(i => i.Token == token));
+
+        var invite = new TripInvite
+        {
+            TripId = tripId,
+            Token = token,
+            CreatedByUserId = userId,
+            ExpiresAt = DateTime.UtcNow.AddDays(InviteDays)
+        };
+
+        _db.TripInvites.Add(invite);
+        await _db.SaveChangesAsync();
+
+        return MapInvite(invite);
+    }
+
+    private async Task<TripInvite> ResolveInviteAsync(string token)
+    {
+        var normalized = token.Replace("-", "").Replace(" ", "").ToUpperInvariant();
+
+        var invite = await _db.TripInvites
+            .Include(i => i.Trip).ThenInclude(t => t.Members)
+            .Include(i => i.CreatedBy)
+            .FirstOrDefaultAsync(i => i.Token == normalized)
+            ?? throw new Exception("Invitation not found.");
+
+        if (invite.Revoked) throw new Exception("This invitation was revoked.");
+        if (invite.ExpiresAt <= DateTime.UtcNow) throw new Exception("This invitation has expired.");
+
+        return invite;
+    }
+
+    public async Task<InvitePreviewDto> PreviewInviteAsync(string token)
+    {
+        var invite = await ResolveInviteAsync(token);
+        var trip = invite.Trip;
+
+        return new InvitePreviewDto(
+            trip.Id, trip.Title, trip.Destination,
+            trip.StartDate, trip.EndDate,
+            trip.Members.Count,
+            invite.CreatedBy.Name
+        );
+    }
+
+    public async Task<int> JoinByTokenAsync(string token, int userId)
+    {
+        var invite = await ResolveInviteAsync(token);
+
+        if (invite.Trip.Members.Any(m => m.UserId == userId))
+            return invite.TripId;
+
+        _db.TripMembers.Add(new TripMember
+        {
+            TripId = invite.TripId,
+            UserId = userId,
+            Role = TripRole.Member
+        });
+
+        await _db.SaveChangesAsync();
+        return invite.TripId;
+    }
+
+    // ---------------- checklist ----------------
+
+    private static ChecklistItemDto MapChecklistItem(ChecklistItem c) => new(
+        c.Id, c.Text, c.Done, c.AssignedUserId, c.AssignedUser?.Name, c.SortOrder
+    );
+
+    public async Task<List<ChecklistItemDto>> GetChecklistAsync(int tripId, int userId)
+    {
+        await RequireMemberAsync(tripId, userId);
+
+        var items = await _db.ChecklistItems
+            .Include(c => c.AssignedUser)
+            .Where(c => c.TripId == tripId)
+            .OrderBy(c => c.Done).ThenBy(c => c.SortOrder).ThenBy(c => c.Id)
+            .ToListAsync();
+
+        return items.Select(MapChecklistItem).ToList();
+    }
+
+    public async Task<ChecklistItemDto> AddChecklistItemAsync(int tripId, CreateChecklistItemDto dto, int userId)
+    {
+        await RequireMemberAsync(tripId, userId);
+
+        if (string.IsNullOrWhiteSpace(dto.Text))
+            throw new Exception("Text is required.");
+
+        var maxOrder = await _db.ChecklistItems
+            .Where(c => c.TripId == tripId)
+            .Select(c => (int?)c.SortOrder)
+            .MaxAsync() ?? 0;
+
+        var item = new ChecklistItem
+        {
+            TripId = tripId,
+            Text = dto.Text.Trim(),
+            AssignedUserId = dto.AssignedUserId,
+            SortOrder = maxOrder + 1,
+            CreatedByUserId = userId
+        };
+
+        _db.ChecklistItems.Add(item);
+        await _db.SaveChangesAsync();
+        await _db.Entry(item).Reference(c => c.AssignedUser).LoadAsync();
+
+        return MapChecklistItem(item);
+    }
+
+    public async Task<ChecklistItemDto> UpdateChecklistItemAsync(int tripId, int itemId, UpdateChecklistItemDto dto, int userId)
+    {
+        await RequireMemberAsync(tripId, userId);
+
+        var item = await _db.ChecklistItems
+            .Include(c => c.AssignedUser)
+            .FirstOrDefaultAsync(c => c.Id == itemId && c.TripId == tripId)
+            ?? throw new Exception("Checklist item not found.");
+
+        if (dto.Text is not null) item.Text = dto.Text.Trim();
+        if (dto.Done.HasValue) item.Done = dto.Done.Value;
+        if (dto.AssignedUserId.HasValue) item.AssignedUserId = dto.AssignedUserId.Value;
+
+        await _db.SaveChangesAsync();
+        await _db.Entry(item).Reference(c => c.AssignedUser).LoadAsync();
+
+        return MapChecklistItem(item);
+    }
+
+    public async Task DeleteChecklistItemAsync(int tripId, int itemId, int userId)
+    {
+        await RequireMemberAsync(tripId, userId);
+
+        var item = await _db.ChecklistItems
+            .FirstOrDefaultAsync(c => c.Id == itemId && c.TripId == tripId)
+            ?? throw new Exception("Checklist item not found.");
+
+        _db.ChecklistItems.Remove(item);
+        await _db.SaveChangesAsync();
+    }
+
+    // ---------------- documents ----------------
+
+    private static DocumentDto MapDocument(TripDocument d) => new(
+        d.Id, d.Title, d.Kind, d.Note, d.FileUrl, d.ExpiresAt,
+        d.OwnerUserId, d.OwnerUser?.Name,
+        d.ExpiresAt.HasValue && d.ExpiresAt.Value <= DateTime.UtcNow.AddMonths(6),
+        d.CreatedAt
+    );
+
+    public async Task<List<DocumentDto>> GetDocumentsAsync(int tripId, int userId)
+    {
+        await RequireMemberAsync(tripId, userId);
+
+        var docs = await _db.TripDocuments
+            .Include(d => d.OwnerUser)
+            .Where(d => d.TripId == tripId)
+            .OrderBy(d => d.CreatedAt)
+            .ToListAsync();
+
+        return docs.Select(MapDocument).ToList();
+    }
+
+    public async Task<DocumentDto> AddDocumentAsync(int tripId, CreateDocumentDto dto, int userId)
+    {
+        await RequireMemberAsync(tripId, userId);
+
+        if (string.IsNullOrWhiteSpace(dto.Title))
+            throw new Exception("Title is required.");
+
+        var doc = new TripDocument
+        {
+            TripId = tripId,
+            Title = dto.Title.Trim(),
+            Kind = string.IsNullOrWhiteSpace(dto.Kind) ? "other" : dto.Kind,
+            Note = dto.Note,
+            FileUrl = dto.FileUrl,
+            ExpiresAt = dto.ExpiresAt,
+            OwnerUserId = dto.OwnerUserId,
+            UploadedByUserId = userId
+        };
+
+        _db.TripDocuments.Add(doc);
+        await _db.SaveChangesAsync();
+        await _db.Entry(doc).Reference(d => d.OwnerUser).LoadAsync();
+
+        return MapDocument(doc);
+    }
+
+    public async Task DeleteDocumentAsync(int tripId, int documentId, int userId)
+    {
+        await RequireMemberAsync(tripId, userId);
+
+        var doc = await _db.TripDocuments
+            .FirstOrDefaultAsync(d => d.Id == documentId && d.TripId == tripId)
+            ?? throw new Exception("Document not found.");
+
+        _db.TripDocuments.Remove(doc);
+        await _db.SaveChangesAsync();
+    }
+}

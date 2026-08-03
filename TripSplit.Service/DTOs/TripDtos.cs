@@ -6,7 +6,9 @@ public record CreateTripDto(
     string Destination,
     DateTime StartDate,
     DateTime EndDate,
-    string? CoverImageUrl
+    string? CoverImageUrl,
+    decimal? Budget = null,
+    string Currency = "EUR"
 );
 
 public record UpdateTripDto(
@@ -15,7 +17,9 @@ public record UpdateTripDto(
     string Destination,
     DateTime StartDate,
     DateTime EndDate,
-    string? CoverImageUrl
+    string? CoverImageUrl,
+    decimal? Budget = null,
+    string Currency = "EUR"
 );
 
 public record TripResponseDto(
@@ -26,6 +30,8 @@ public record TripResponseDto(
     DateTime StartDate,
     DateTime EndDate,
     string? CoverImageUrl,
+    decimal? Budget,
+    string Currency,
     DateTime CreatedAt,
     int CreatedByUserId,
     List<TripMemberDto> Members

@@ -20,6 +20,9 @@ public class AppDbContext : DbContext
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<ActivityProposal> ActivityProposals => Set<ActivityProposal>();
     public DbSet<ProposalVote> ProposalVotes => Set<ProposalVote>();
+    public DbSet<TripInvite> TripInvites => Set<TripInvite>();
+    public DbSet<ChecklistItem> ChecklistItems => Set<ChecklistItem>();
+    public DbSet<TripDocument> TripDocuments => Set<TripDocument>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -184,5 +187,57 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ProposalVote>()
             .HasIndex(v => new { v.ProposalId, v.UserId })
             .IsUnique();
+
+        modelBuilder.Entity<TripInvite>()
+            .HasOne(i => i.Trip)
+            .WithMany()
+            .HasForeignKey(i => i.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<TripInvite>()
+            .HasOne(i => i.CreatedBy)
+            .WithMany()
+            .HasForeignKey(i => i.CreatedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<TripInvite>()
+            .HasIndex(i => i.Token)
+            .IsUnique();
+
+        modelBuilder.Entity<ChecklistItem>()
+            .HasOne(c => c.Trip)
+            .WithMany()
+            .HasForeignKey(c => c.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ChecklistItem>()
+            .HasOne(c => c.AssignedUser)
+            .WithMany()
+            .HasForeignKey(c => c.AssignedUserId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<ChecklistItem>()
+            .HasOne(c => c.CreatedBy)
+            .WithMany()
+            .HasForeignKey(c => c.CreatedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<TripDocument>()
+            .HasOne(d => d.Trip)
+            .WithMany()
+            .HasForeignKey(d => d.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<TripDocument>()
+            .HasOne(d => d.OwnerUser)
+            .WithMany()
+            .HasForeignKey(d => d.OwnerUserId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<TripDocument>()
+            .HasOne(d => d.UploadedBy)
+            .WithMany()
+            .HasForeignKey(d => d.UploadedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
