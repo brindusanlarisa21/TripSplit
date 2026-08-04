@@ -1,0 +1,17 @@
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.AspNetCore": "Warning"
+    }
+  },
+  "ConnectionStrings": {
+    "Default": "Host=localhost;Port=5432;Database=tripsplit;Username=postgres;Password=YOUR_DB_PASSWORD"
+  },
+  "Jwt": {
+    "Key": "any-local-signing-key-at-least-32-characters-long"
+  },
+  "Anthropic": {
+    "ApiKey": "sk-ant-..."
+  }
+}

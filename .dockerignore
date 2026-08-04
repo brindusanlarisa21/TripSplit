@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+.git/
+.gitignore
+**/appsettings.Development.json
+**/appsettings.Local.json
+*.md
+deploy/
