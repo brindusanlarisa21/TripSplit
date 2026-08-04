@@ -21,8 +21,8 @@ ENV ASPNETCORE_URLS=http://+:8080
 ENV ASPNETCORE_ENVIRONMENT=Production
 EXPOSE 8080
 
-# Run as a non-root user — a container that only serves HTTP needs nothing more.
-RUN adduser --system --group --no-create-home tripsplit
-USER tripsplit
+# The .NET runtime images already ship a non-root user called `app`; the image
+# no longer carries adduser, so use what is there rather than creating one.
+USER app
 
 ENTRYPOINT ["dotnet", "TripSplit.Api.dll"]

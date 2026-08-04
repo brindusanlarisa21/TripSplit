@@ -9,7 +9,6 @@ using TripSplit.Common.Models;
 using TripSplit.Service.Data;
 using TripSplit.Service.DTOs;
 using TripSplit.Service.Interfaces;
-using System.Security.Cryptography;
 
 namespace TripSplit.Service.Services;
 
