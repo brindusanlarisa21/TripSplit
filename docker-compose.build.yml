@@ -1,0 +1,10 @@
+# Overlay for building the API image locally instead of pulling it.
+# Only useful on a machine with enough memory to compile .NET (~2 GB free).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile

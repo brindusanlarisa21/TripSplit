@@ -11,6 +11,14 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    # Tuned for a 1 GB host: the defaults assume far more room than we have.
+    command: >
+      postgres
+      -c shared_buffers=96MB
+      -c effective_cache_size=256MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=32MB
+      -c max_connections=40
     volumes:
       - db-data:/var/lib/postgresql/data
       # Nightly dumps land here; see deploy/backup.sh
@@ -23,9 +31,9 @@ services:
     # Not published to the host — only the API talks to it, over the internal network.
 
   api:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    # Built by GitHub Actions — see .github/workflows/build-api.yml. Compiling
+    # .NET needs more memory than this host has.
+    image: ${API_IMAGE:-ghcr.io/brindusanlarisa21/tripsplit-api:latest}
     restart: unless-stopped
     depends_on:
       db:
@@ -38,6 +46,10 @@ services:
       Anthropic__ApiKey: ${ANTHROPIC_API_KEY}
       Frontend__BaseUrl: https://${DOMAIN}
       Cors__Origins__0: https://${DOMAIN}
+      # Workstation GC keeps the heap far smaller than the server default,
+      # which sizes itself against the machine and would dominate 1 GB.
+      DOTNET_gcServer: "0"
+      DOTNET_GCHeapHardLimit: "0x10000000"
     expose:
       - "8080"
 

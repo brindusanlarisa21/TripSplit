@@ -5,6 +5,22 @@ frontendul, în spatele unui proxy care își ia singur certificatul HTTPS.
 
 ---
 
+## 0. Contul Oracle Cloud
+
+Înregistrare pe <https://www.oracle.com/cloud/free/>. Cere număr de telefon și
+un card real — cardurile preplătite și cele virtuale sunt respinse. Nu se
+taxează nimic cât rămâi pe resurse Always Free.
+
+**Regiunea de bază nu se mai poate schimba după înregistrare.** Pentru România,
+alege Frankfurt sau Amsterdam.
+
+Primești 30 de zile de probă cu 300 $ credit, apoi contul trece pe Always Free
+și **orice resursă peste limitele gratuite e ștearsă**. Creează deci instanța
+direct în specificațiile gratuite și nu apăsa „Upgrade to Pay As You Go".
+
+Limitele permanente: până la 4 OCPU și 24 GB RAM pe forme ARM `A1.Flex`,
+200 GB stocare, 10 TB trafic lunar.
+
 ## 1. Mașina virtuală
 
 În Oracle Cloud → **Compute → Instances → Create instance**:
@@ -12,10 +28,15 @@ frontendul, în spatele unui proxy care își ia singur certificatul HTTPS.
 - **Image**: Ubuntu 24.04
 - **Shape**: `VM.Standard.A1.Flex` — 2 OCPU și 12 GB RAM sunt mai mult decât
   suficiente. Ai voie la 4 OCPU / 24 GB în total, permanent gratuit.
+- **IP public**: cel efemer, atribuit automat, rămâne același cât există
+  instanța — inclusiv peste opriri și porniri. Dispare doar dacă termini
+  instanța. Unul *rezervat* e de preferat pe termen lung, fiindcă poate fi mutat
+  pe altă mașină dacă o recreezi, dar nu e necesar ca să pornești.
 - Salvează cheia SSH pe care ți-o oferă la creare. Fără ea nu mai intri.
 
-> Dacă îți dă `Out of host capacity`, încearcă alt Availability Domain sau
-> revino peste câteva ore. E frecvent la formele ARM gratuite.
+> `Out of host capacity` e frecvent pe formele ARM gratuite — sunt foarte
+> căutate. Ce ajută: alt Availability Domain din aceeași regiune, ore cu trafic
+> mic, sau cereri mai mici (1 OCPU / 6 GB trece mai ușor decât 4 / 24).
 
 ### Deschide porturile
 
@@ -42,7 +63,7 @@ alternativ, un subdomeniu gratuit de la DuckDNS merge la fel de bine.
 Creează un record **A** de la domeniu către IP-ul public și așteaptă să se
 propage (`dig +short domeniul.tau` trebuie să întoarcă IP-ul).
 
-## 3. Docker
+## 3. Docker și swap
 
 ```bash
 sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
@@ -50,6 +71,20 @@ sudo usermod -aG docker $USER
 ```
 
 Ieși și reintră prin SSH ca să se aplice grupul.
+
+### Swap — obligatoriu pe instanța de 1 GB
+
+Fără el, kernelul omoară procese la primul vârf de memorie.
+
+```bash
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+Verifică cu `free -h` că apare 2 GB de swap.
 
 ## 4. Codul și configurarea
 
@@ -71,27 +106,48 @@ openssl rand -base64 48   # JWT_KEY
 
 ## 5. Frontendul
 
-Se construiește o singură dată și rezultatul e servit ca fișiere statice.
-`VITE_API_URL` se fixează la build, deci trebuie să conțină domeniul final:
+Se construiește **pe calculatorul tău**, nu pe server — 1 GB nu ajunge confortabil
+pentru Node, iar rezultatul sunt doar niște fișiere statice.
+
+`VITE_API_URL` se fixează la build, deci trebuie să conțină domeniul final.
+
+În PowerShell, în repoul de frontend:
 
 ```bash
-sudo apt install -y nodejs npm
-cd ~
-git clone https://github.com/brindusanlarisa21/frontend.git tripsplit-frontend
-cd tripsplit-frontend/frontend
-npm ci
-VITE_API_URL=https://DOMENIUL_TAU/api npm run build
-cp -r dist ~/TripSplit/frontend-dist
+$env:VITE_API_URL="https://tripsplit.abrdns.com/api"; npm run build
 ```
+
+Apoi urci folderul `dist` pe server, unde Caddy îl servește:
+
+```bash
+scp -i C:\cale\catre\cheia.key -r dist ubuntu@129.159.222.59:~/TripSplit/frontend-dist
+```
+
+La fiecare modificare de interfață repeți cei doi pași. Nu e nevoie să
+repornești nimic — Caddy servește fișierele direct de pe disc.
 
 ## 6. Pornirea
 
+Imaginea API-ului e construită de GitHub Actions la fiecare push pe `master` și
+publicată în GitHub Container Registry. Serverul doar o descarcă — pe o mașină
+cu 1 GB nu se poate compila .NET.
+
+Dacă pachetul e privat, autentifică-te o singură dată cu un token GitHub care
+are drept `read:packages`:
+
 ```bash
-cd ~/TripSplit
-docker compose up -d --build
+echo TOKENUL_TAU | docker login ghcr.io -u brindusanlarisa21 --password-stdin
 ```
 
-Prima construire durează câteva minute pe ARM. Urmărește pornirea cu:
+Apoi:
+
+```bash
+cd ~/TripSplit
+docker compose pull
+docker compose up -d
+```
+
+Urmărește pornirea cu:
 
 ```bash
 docker compose logs -f
@@ -129,8 +185,10 @@ gunzip -c backups/tripsplit_2026-08-04_0300.sql.gz | \
 
 ## Actualizări ulterioare
 
+Backend: după ce push-ul pe `master` a trecut prin GitHub Actions,
+
 ```bash
-cd ~/TripSplit && git pull && docker compose up -d --build
+cd ~/TripSplit && git pull && docker compose pull && docker compose up -d
 ```
 
 Pentru frontend, reia pasul 5 — reține că `VITE_API_URL` se fixează la build,
