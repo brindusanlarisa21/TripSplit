@@ -117,14 +117,21 @@ pentru Node, iar rezultatul sunt doar niște fișiere statice.
 $env:VITE_API_URL="https://tripsplit.abrdns.com/api"; npm run build
 ```
 
-Apoi urci folderul `dist` pe server, unde Caddy îl servește:
+Apoi urci conținutul în directorul pe care Caddy îl servește:
 
 ```bash
-scp -i C:\cale\catre\cheia.key -r dist ubuntu@129.159.222.59:~/TripSplit/frontend-dist
+scp -i "$HOME\.ssh\tripsplit.key" -r dist/* ubuntu@129.159.222.59:~/TripSplit/frontend-dist/
 ```
+
+Copiază fișierele **în interiorul** directorului existent. Dacă îl ștergi și îl
+recreezi, montarea din container rămâne legată de vechiul director și site-ul
+răspunde 404 până repornești Caddy.
 
 La fiecare modificare de interfață repeți cei doi pași. Nu e nevoie să
 repornești nimic — Caddy servește fișierele direct de pe disc.
+
+Lista completă de comenzi, grupate după unde se rulează, e în
+[deploy/comenzi.md](deploy/comenzi.md).
 
 ## 6. Pornirea
 
