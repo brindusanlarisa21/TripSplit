@@ -128,6 +128,40 @@ namespace TripSplit.Service.Migrations
                     b.ToTable("ActivityProposals");
                 });
 
+            modelBuilder.Entity("TripSplit.Common.Models.AiMessage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("TripId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("TripId", "UserId", "CreatedAt");
+
+                    b.ToTable("AiMessages");
+                });
+
             modelBuilder.Entity("TripSplit.Common.Models.ChecklistItem", b =>
                 {
                     b.Property<int>("Id")
@@ -602,6 +636,25 @@ namespace TripSplit.Service.Migrations
                     b.Navigation("ProposedBy");
 
                     b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("TripSplit.Common.Models.AiMessage", b =>
+                {
+                    b.HasOne("TripSplit.Common.Models.Trip", "Trip")
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TripSplit.Common.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trip");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("TripSplit.Common.Models.ChecklistItem", b =>

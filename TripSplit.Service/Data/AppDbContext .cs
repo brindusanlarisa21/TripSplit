@@ -23,6 +23,7 @@ public class AppDbContext : DbContext
     public DbSet<TripInvite> TripInvites => Set<TripInvite>();
     public DbSet<ChecklistItem> ChecklistItems => Set<ChecklistItem>();
     public DbSet<TripDocument> TripDocuments => Set<TripDocument>();
+    public DbSet<AiMessage> AiMessages => Set<AiMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -239,5 +240,20 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(d => d.UploadedByUserId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<AiMessage>()
+            .HasOne(m => m.Trip)
+            .WithMany()
+            .HasForeignKey(m => m.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<AiMessage>()
+            .HasOne(m => m.User)
+            .WithMany()
+            .HasForeignKey(m => m.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<AiMessage>()
+            .HasIndex(m => new { m.TripId, m.UserId, m.CreatedAt });
     }
 }
