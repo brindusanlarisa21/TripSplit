@@ -190,7 +190,69 @@ gunzip -c backups/tripsplit_2026-08-04_0300.sql.gz | \
 
 ---
 
-## Actualizări ulterioare
+## Deploy automat din GitHub Actions
+
+Odată configurat, un push pe `master` construiește imaginea, o publică și
+repornește stiva pe server. Frontendul are propriul workflow, în repoul lui.
+
+### 1. O cheie SSH doar pentru deploy
+
+Pe calculatorul tău, nu pe server:
+
+```bash
+ssh-keygen -t ed25519 -f deploy_key -N "" -C "github-actions"
+```
+
+Pune cheia **publică** pe server:
+
+```bash
+cat deploy_key.pub | ssh -i "$HOME\.ssh\tripsplit.key" ubuntu@129.159.222.59 \
+  'cat >> ~/.ssh/authorized_keys'
+```
+
+Nu folosi cheia cu care intri tu. Una separată se poate revoca fără să-ți
+pierzi accesul, ștergând linia din `authorized_keys`.
+
+### 2. Secretele în GitHub
+
+În **ambele** repouri: Settings → Secrets and variables → Actions.
+
+| Nume | Tip | Valoare |
+|---|---|---|
+| `DEPLOY_SSH_KEY` | Secret | conținutul fișierului `deploy_key`, cheia privată, integral |
+| `DEPLOY_HOST` | Secret | `129.159.222.59` |
+| `DEPLOY_USER` | Secret | `ubuntu` |
+
+Doar în repoul de frontend, la tabul **Variables**, nu Secrets:
+
+| Nume | Valoare |
+|---|---|
+| `VITE_API_URL` | `https://tripsplit.abrdns.com/api` |
+
+### 3. Fă scriptul executabil, o singură dată
+
+```bash
+chmod +x ~/TripSplit/deploy/update.sh
+```
+
+### Ce trebuie să știi despre riscuri
+
+Cheia privată stă în GitHub și are acces la server. Cine capătă drept de scriere
+pe repo poate rula comenzi acolo — asta e inerent oricărui deploy automat.
+Pull request-urile din fork-uri **nu** primesc secretele, deci repoul public nu
+e o problemă în sine.
+
+Poți restrânge cheia de backend la o singură comandă, editând linia ei din
+`~/.ssh/authorized_keys` de pe server:
+
+```
+command="bash ~/TripSplit/deploy/update.sh",no-port-forwarding,no-pty ssh-ed25519 AAAA...
+```
+
+Atunci o cheie furată nu mai deschide un shell. Reține că restricția blochează
+și `scp`, deci frontendul ar avea nevoie de a doua cheie, nerestricționată.
+
+## Actualizări manuale
 
 Backend: după ce push-ul pe `master` a trecut prin GitHub Actions,
 
