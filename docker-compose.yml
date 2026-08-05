@@ -46,6 +46,12 @@ services:
       Anthropic__ApiKey: ${ANTHROPIC_API_KEY}
       Frontend__BaseUrl: https://${DOMAIN}
       Cors__Origins__0: https://${DOMAIN}
+      Email__Host: ${EMAIL_HOST}
+      Email__Port: ${EMAIL_PORT:-587}
+      Email__Username: ${EMAIL_USERNAME}
+      Email__Password: ${EMAIL_PASSWORD}
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS}
+      Email__FromName: ${EMAIL_FROM_NAME:-TripSplit}
       # Workstation GC keeps the heap far smaller than the server default,
       # which sizes itself against the machine and would dominate 1 GB.
       DOTNET_gcServer: "0"

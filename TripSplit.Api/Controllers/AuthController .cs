@@ -63,4 +63,27 @@ public class AuthController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
     }
+
+    [HttpPost("verify-email")]
+    public async Task<IActionResult> VerifyEmail(VerifyEmailDto dto)
+    {
+        try
+        {
+            await _authService.VerifyEmailAsync(dto.Token);
+            return Ok(new { message = "Adresa a fost confirmată." });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [HttpPost("resend-verification")]
+    public async Task<IActionResult> ResendVerification(ResendVerificationDto dto)
+    {
+        await _authService.ResendVerificationAsync(dto.Email);
+        // Same answer either way, so the endpoint cannot be used to discover
+        // which addresses have accounts.
+        return Ok(new { message = "Dacă adresa există și nu e confirmată, am trimis un link nou." });
+    }
 }

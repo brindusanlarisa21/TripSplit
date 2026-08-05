@@ -16,12 +16,18 @@ public class AuthService : IAuthService
 {
     private readonly AppDbContext _db;
     private readonly IConfiguration _config;
+    private readonly IEmailSender _email;
 
-    public AuthService(AppDbContext db, IConfiguration config)
+    public AuthService(AppDbContext db, IConfiguration config, IEmailSender email)
     {
         _db = db;
         _config = config;
+        _email = email;
     }
+
+    private string FrontendUrl => (_config["Frontend:BaseUrl"] ?? "http://localhost:5173").TrimEnd('/');
+
+    private static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
     public async Task<AuthResponseDto> RegisterAsync(RegisterDto dto)
     {
@@ -38,7 +44,54 @@ public class AuthService : IAuthService
         _db.Users.Add(user);
         await _db.SaveChangesAsync();
 
-        return new AuthResponseDto(GenerateToken(user), user.Name, user.Email);
+        await SendVerificationEmailAsync(user);
+
+        return new AuthResponseDto(GenerateToken(user), user.Name, user.Email, user.EmailVerified);
+    }
+
+    private async Task SendVerificationEmailAsync(User user)
+    {
+        var old = _db.EmailVerificationTokens.Where(t => t.UserId == user.Id);
+        _db.EmailVerificationTokens.RemoveRange(old);
+
+        var token = new EmailVerificationToken
+        {
+            UserId = user.Id,
+            Token = NewToken(),
+            ExpiresAt = DateTime.UtcNow.AddHours(48),
+        };
+
+        _db.EmailVerificationTokens.Add(token);
+        await _db.SaveChangesAsync();
+
+        await _email.SendAsync(
+            user.Email, user.Name,
+            "Confirmă-ți adresa de email",
+            EmailTemplates.EmailVerification(user.Name, $"{FrontendUrl}/verify-email?token={token.Token}"));
+    }
+
+    public async Task ResendVerificationAsync(string email)
+    {
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Email == email);
+        // Say nothing about whether the address exists or is already verified.
+        if (user is null || user.EmailVerified) return;
+
+        await SendVerificationEmailAsync(user);
+    }
+
+    public async Task VerifyEmailAsync(string token)
+    {
+        var record = await _db.EmailVerificationTokens
+            .Include(t => t.User)
+            .FirstOrDefaultAsync(t => t.Token == token)
+            ?? throw new Exception("Link de confirmare invalid.");
+
+        if (record.IsUsed) throw new Exception("Linkul a fost deja folosit.");
+        if (record.ExpiresAt <= DateTime.UtcNow) throw new Exception("Linkul a expirat. Cere unul nou.");
+
+        record.IsUsed = true;
+        record.User.EmailVerified = true;
+        await _db.SaveChangesAsync();
     }
 
     public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
@@ -49,7 +102,11 @@ public class AuthService : IAuthService
         if (!BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
             throw new Exception("Invalid credentials.");
 
-        return new AuthResponseDto(GenerateToken(user), user.Name, user.Email);
+        // Checked after the password so this cannot be used to enumerate accounts.
+        if (!user.EmailVerified)
+            throw new Exception("Confirmă-ți adresa de email înainte de a intra. Verifică inboxul.");
+
+        return new AuthResponseDto(GenerateToken(user), user.Name, user.Email, user.EmailVerified);
     }
 
     private string GenerateToken(User user)
@@ -87,16 +144,17 @@ public class AuthService : IAuthService
         var token = new PasswordResetToken
         {
             UserId = user.Id,
-            Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
+            Token = NewToken(),
             ExpiresAt = DateTime.UtcNow.AddHours(1)
         };
 
         _db.PasswordResetTokens.Add(token);
         await _db.SaveChangesAsync();
 
-        // TODO: trimite email cu link-ul de reset
-        // link: https://yourapp.com/reset-password?token={token.Token}
-        Console.WriteLine($"Reset token for {user.Email}: {token.Token}");
+        await _email.SendAsync(
+            user.Email, user.Name,
+            "Resetare parolă TripSplit",
+            EmailTemplates.PasswordReset(user.Name, $"{FrontendUrl}/reset-password?token={token.Token}"));
     }
 
     public async Task ResetPasswordAsync(ResetPasswordDto dto)

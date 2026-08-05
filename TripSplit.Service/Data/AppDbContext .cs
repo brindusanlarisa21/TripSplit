@@ -24,6 +24,7 @@ public class AppDbContext : DbContext
     public DbSet<ChecklistItem> ChecklistItems => Set<ChecklistItem>();
     public DbSet<TripDocument> TripDocuments => Set<TripDocument>();
     public DbSet<AiMessage> AiMessages => Set<AiMessage>();
+    public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -255,5 +256,15 @@ public class AppDbContext : DbContext
 
         modelBuilder.Entity<AiMessage>()
             .HasIndex(m => new { m.TripId, m.UserId, m.CreatedAt });
+
+        modelBuilder.Entity<EmailVerificationToken>()
+            .HasOne(t => t.User)
+            .WithMany()
+            .HasForeignKey(t => t.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<EmailVerificationToken>()
+            .HasIndex(t => t.Token)
+            .IsUnique();
     }
 }

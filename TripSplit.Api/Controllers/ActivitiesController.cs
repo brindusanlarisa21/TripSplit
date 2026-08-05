@@ -49,6 +49,19 @@ public class ActivitiesController : ControllerBase
         }
     }
 
+    [HttpPut("{activityId}")]
+    public async Task<IActionResult> UpdateActivity(int tripId, int activityId, CreateActivityDto dto)
+    {
+        try
+        {
+            return Ok(await _activityService.UpdateActivityAsync(tripId, activityId, dto, GetUserId()));
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
     [HttpDelete("{activityId}")]
     public async Task<IActionResult> DeleteActivity(int tripId, int activityId)
     {

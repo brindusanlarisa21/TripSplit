@@ -203,6 +203,37 @@ namespace TripSplit.Service.Migrations
                     b.ToTable("ChecklistItems");
                 });
 
+            modelBuilder.Entity("TripSplit.Common.Models.EmailVerificationToken", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsUsed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("EmailVerificationTokens");
+                });
+
             modelBuilder.Entity("TripSplit.Common.Models.Expense", b =>
                 {
                     b.Property<int>("Id")
@@ -581,6 +612,9 @@ namespace TripSplit.Service.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("EmailVerified")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
@@ -681,6 +715,17 @@ namespace TripSplit.Service.Migrations
                     b.Navigation("CreatedBy");
 
                     b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("TripSplit.Common.Models.EmailVerificationToken", b =>
+                {
+                    b.HasOne("TripSplit.Common.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("TripSplit.Common.Models.Expense", b =>
