@@ -83,6 +83,13 @@ public class GroupController : ControllerBase
         catch (Exception ex) { return BadRequest(new { message = ex.Message }); }
     }
 
+    [HttpPut("documents/{documentId}")]
+    public async Task<IActionResult> UpdateDocument(int tripId, int documentId, CreateDocumentDto dto)
+    {
+        try { return Ok(await _groupService.UpdateDocumentAsync(tripId, documentId, dto, GetUserId())); }
+        catch (Exception ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     [HttpDelete("documents/{documentId}")]
     public async Task<IActionResult> DeleteDocument(int tripId, int documentId)
     {

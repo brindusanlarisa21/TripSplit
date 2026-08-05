@@ -19,5 +19,6 @@ public interface IGroupService
     // Documents
     Task<List<DocumentDto>> GetDocumentsAsync(int tripId, int userId);
     Task<DocumentDto> AddDocumentAsync(int tripId, CreateDocumentDto dto, int userId);
+    Task<DocumentDto> UpdateDocumentAsync(int tripId, int documentId, CreateDocumentDto dto, int userId);
     Task DeleteDocumentAsync(int tripId, int documentId, int userId);
 }

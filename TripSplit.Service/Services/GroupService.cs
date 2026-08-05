@@ -263,6 +263,31 @@ public class GroupService : IGroupService
         return MapDocument(doc);
     }
 
+    public async Task<DocumentDto> UpdateDocumentAsync(int tripId, int documentId, CreateDocumentDto dto, int userId)
+    {
+        await RequireMemberAsync(tripId, userId);
+
+        if (string.IsNullOrWhiteSpace(dto.Title))
+            throw new Exception("Title is required.");
+
+        var doc = await _db.TripDocuments
+            .Include(d => d.OwnerUser)
+            .FirstOrDefaultAsync(d => d.Id == documentId && d.TripId == tripId)
+            ?? throw new Exception("Document not found.");
+
+        doc.Title = dto.Title.Trim();
+        doc.Kind = string.IsNullOrWhiteSpace(dto.Kind) ? "other" : dto.Kind;
+        doc.Note = dto.Note;
+        doc.FileUrl = dto.FileUrl;
+        doc.ExpiresAt = dto.ExpiresAt;
+        doc.OwnerUserId = dto.OwnerUserId;
+
+        await _db.SaveChangesAsync();
+        await _db.Entry(doc).Reference(d => d.OwnerUser).LoadAsync();
+
+        return MapDocument(doc);
+    }
+
     public async Task DeleteDocumentAsync(int tripId, int documentId, int userId)
     {
         await RequireMemberAsync(tripId, userId);
