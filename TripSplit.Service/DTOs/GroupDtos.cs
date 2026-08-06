@@ -23,7 +23,12 @@ public record InvitePreviewDto(
 
 public record CreateChecklistItemDto(string Text, int? AssignedUserId);
 
-public record UpdateChecklistItemDto(string? Text, bool? Done, int? AssignedUserId);
+/// <summary>
+/// Every field is optional; only what is supplied changes. `Unassign` exists
+/// because a null AssignedUserId cannot say whether the caller means "leave it
+/// alone" or "make this everyone's".
+/// </summary>
+public record UpdateChecklistItemDto(string? Text, bool? Done, int? AssignedUserId, bool? Unassign = null);
 
 public record ChecklistItemDto(
     int Id,

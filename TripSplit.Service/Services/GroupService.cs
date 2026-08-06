@@ -195,7 +195,8 @@ public class GroupService : IGroupService
 
         if (dto.Text is not null) item.Text = dto.Text.Trim();
         if (dto.Done.HasValue) item.Done = dto.Done.Value;
-        if (dto.AssignedUserId.HasValue) item.AssignedUserId = dto.AssignedUserId.Value;
+        if (dto.Unassign == true) item.AssignedUserId = null;
+        else if (dto.AssignedUserId.HasValue) item.AssignedUserId = dto.AssignedUserId.Value;
 
         await _db.SaveChangesAsync();
         await _db.Entry(item).Reference(c => c.AssignedUser).LoadAsync();
