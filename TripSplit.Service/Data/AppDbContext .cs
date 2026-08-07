@@ -242,6 +242,13 @@ public class AppDbContext : DbContext
             .HasForeignKey(d => d.UploadedByUserId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // Deleting an activity keeps its papers; they just stop being attached.
+        modelBuilder.Entity<TripDocument>()
+            .HasOne(d => d.Activity)
+            .WithMany()
+            .HasForeignKey(d => d.ActivityId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         modelBuilder.Entity<AiMessage>()
             .HasOne(m => m.Trip)
             .WithMany()

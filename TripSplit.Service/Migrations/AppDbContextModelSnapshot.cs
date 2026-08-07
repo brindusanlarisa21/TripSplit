@@ -485,6 +485,12 @@ namespace TripSplit.Service.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("ActivityId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ContentType")
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -501,8 +507,17 @@ namespace TripSplit.Service.Migrations
                     b.Property<string>("Note")
                         .HasColumnType("text");
 
+                    b.Property<string>("OriginalFileName")
+                        .HasColumnType("text");
+
                     b.Property<int?>("OwnerUserId")
                         .HasColumnType("integer");
+
+                    b.Property<long?>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoredFileName")
+                        .HasColumnType("text");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -515,6 +530,8 @@ namespace TripSplit.Service.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ActivityId");
 
                     b.HasIndex("OwnerUserId");
 
@@ -855,6 +872,11 @@ namespace TripSplit.Service.Migrations
 
             modelBuilder.Entity("TripSplit.Common.Models.TripDocument", b =>
                 {
+                    b.HasOne("TripSplit.Common.Models.Activity", "Activity")
+                        .WithMany()
+                        .HasForeignKey("ActivityId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("TripSplit.Common.Models.User", "OwnerUser")
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
@@ -871,6 +893,8 @@ namespace TripSplit.Service.Migrations
                         .HasForeignKey("UploadedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Activity");
 
                     b.Navigation("OwnerUser");
 

@@ -83,6 +83,55 @@ public class GroupController : ControllerBase
         catch (Exception ex) { return BadRequest(new { message = ex.Message }); }
     }
 
+    /// <summary>Ten megabytes covers a boarding pass or a booking PDF; anything
+    /// larger is almost certainly a mistake on a 46 GB disk.</summary>
+    private const long MaxUploadBytes = 10 * 1024 * 1024;
+
+    [HttpPost("documents/upload")]
+    [RequestSizeLimit(MaxUploadBytes)]
+    public async Task<IActionResult> UploadDocument(
+        int tripId,
+        IFormFile file,
+        [FromForm] string? title,
+        [FromForm] string? kind,
+        [FromForm] string? note,
+        [FromForm] int? activityId,
+        [FromForm] int? ownerUserId,
+        [FromForm] DateTime? expiresAt)
+    {
+        if (file is null || file.Length == 0)
+            return BadRequest(new { message = "Niciun fișier primit." });
+
+        if (file.Length > MaxUploadBytes)
+            return BadRequest(new { message = "Fișierul depășește 10 MB." });
+
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            var dto = new CreateDocumentDto(
+                title ?? string.Empty, kind ?? "other", note, null, expiresAt, ownerUserId, activityId);
+
+            return Ok(await _groupService.UploadDocumentAsync(
+                tripId, dto, stream, file.FileName, file.ContentType, file.Length, GetUserId()));
+        }
+        catch (Exception ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [HttpGet("documents/{documentId}/file")]
+    public async Task<IActionResult> DownloadDocument(int tripId, int documentId)
+    {
+        try
+        {
+            var (content, fileName, contentType) =
+                await _groupService.OpenDocumentFileAsync(tripId, documentId, GetUserId());
+
+            // inline so a PDF opens in the browser rather than downloading.
+            Response.Headers.ContentDisposition = $"inline; filename=\"{Uri.EscapeDataString(fileName)}\"";
+            return File(content, contentType);
+        }
+        catch (Exception ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
     [HttpPut("documents/{documentId}")]
     public async Task<IActionResult> UpdateDocument(int tripId, int documentId, CreateDocumentDto dto)
     {

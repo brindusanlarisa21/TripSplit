@@ -56,6 +56,10 @@ services:
       # which sizes itself against the machine and would dominate 1 GB.
       DOTNET_gcServer: "0"
       DOTNET_GCHeapHardLimit: "0x10000000"
+      Storage__DocumentsPath: /app/documents
+    volumes:
+      # Uploaded documents live outside the container, or a deploy erases them.
+      - documents:/app/documents
     expose:
       - "8080"
 
@@ -79,5 +83,6 @@ services:
 
 volumes:
   db-data:
+  documents:
   caddy-data:
   caddy-config:

@@ -12,15 +12,17 @@ namespace TripSplit.Service.Services;
 public class GroupService : IGroupService
 {
     private readonly AppDbContext _db;
+    private readonly IDocumentStorage _storage;
     private readonly string _frontendBaseUrl;
 
     // Ambiguous characters (0/O, 1/I/L) are left out so codes can be read out loud.
     private const string CodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private const int InviteDays = 14;
 
-    public GroupService(AppDbContext db, IConfiguration config)
+    public GroupService(AppDbContext db, IConfiguration config, IDocumentStorage storage)
     {
         _db = db;
+        _storage = storage;
         _frontendBaseUrl = config["Frontend:BaseUrl"]?.TrimEnd('/') ?? "http://localhost:5173";
     }
 
@@ -222,7 +224,9 @@ public class GroupService : IGroupService
         d.Id, d.Title, d.Kind, d.Note, d.FileUrl, d.ExpiresAt,
         d.OwnerUserId, d.OwnerUser?.Name,
         d.ExpiresAt.HasValue && d.ExpiresAt.Value <= DateTime.UtcNow.AddMonths(6),
-        d.CreatedAt
+        d.CreatedAt,
+        d.ActivityId, d.Activity?.Title,
+        d.OriginalFileName, d.SizeBytes
     );
 
     public async Task<List<DocumentDto>> GetDocumentsAsync(int tripId, int userId)
@@ -231,11 +235,77 @@ public class GroupService : IGroupService
 
         var docs = await _db.TripDocuments
             .Include(d => d.OwnerUser)
+            .Include(d => d.Activity)
             .Where(d => d.TripId == tripId)
             .OrderBy(d => d.CreatedAt)
             .ToListAsync();
 
         return docs.Select(MapDocument).ToList();
+    }
+
+    /// <summary>An activity may only be attached to if it belongs to this trip.</summary>
+    private async Task<int?> ValidateActivityAsync(int tripId, int? activityId)
+    {
+        if (activityId is null) return null;
+
+        var exists = await _db.Activities.AnyAsync(a => a.Id == activityId && a.TripId == tripId);
+        if (!exists) throw new Exception("Activity not found in this trip.");
+
+        return activityId;
+    }
+
+    public async Task<DocumentDto> UploadDocumentAsync(
+        int tripId, CreateDocumentDto dto, Stream content, string fileName,
+        string? contentType, long size, int userId)
+    {
+        await RequireMemberAsync(tripId, userId);
+
+        var title = string.IsNullOrWhiteSpace(dto.Title) ? Path.GetFileNameWithoutExtension(fileName) : dto.Title.Trim();
+        if (string.IsNullOrWhiteSpace(title)) throw new Exception("Title is required.");
+
+        var stored = await _storage.SaveAsync(tripId, content, fileName);
+
+        var doc = new TripDocument
+        {
+            TripId = tripId,
+            Title = title,
+            Kind = string.IsNullOrWhiteSpace(dto.Kind) ? "other" : dto.Kind,
+            Note = dto.Note,
+            ExpiresAt = dto.ExpiresAt,
+            OwnerUserId = dto.OwnerUserId,
+            ActivityId = await ValidateActivityAsync(tripId, dto.ActivityId),
+            StoredFileName = stored,
+            OriginalFileName = fileName,
+            ContentType = contentType,
+            SizeBytes = size,
+            UploadedByUserId = userId,
+        };
+
+        _db.TripDocuments.Add(doc);
+        await _db.SaveChangesAsync();
+        await _db.Entry(doc).Reference(d => d.OwnerUser).LoadAsync();
+        await _db.Entry(doc).Reference(d => d.Activity).LoadAsync();
+
+        return MapDocument(doc);
+    }
+
+    public async Task<(Stream Content, string FileName, string ContentType)> OpenDocumentFileAsync(
+        int tripId, int documentId, int userId)
+    {
+        await RequireMemberAsync(tripId, userId);
+
+        var doc = await _db.TripDocuments
+            .FirstOrDefaultAsync(d => d.Id == documentId && d.TripId == tripId)
+            ?? throw new Exception("Document not found.");
+
+        if (string.IsNullOrWhiteSpace(doc.StoredFileName))
+            throw new Exception("This document has no uploaded file.");
+
+        return (
+            _storage.OpenRead(tripId, doc.StoredFileName),
+            doc.OriginalFileName ?? doc.Title,
+            doc.ContentType ?? "application/octet-stream"
+        );
     }
 
     public async Task<DocumentDto> AddDocumentAsync(int tripId, CreateDocumentDto dto, int userId)
@@ -254,12 +324,14 @@ public class GroupService : IGroupService
             FileUrl = dto.FileUrl,
             ExpiresAt = dto.ExpiresAt,
             OwnerUserId = dto.OwnerUserId,
+            ActivityId = await ValidateActivityAsync(tripId, dto.ActivityId),
             UploadedByUserId = userId
         };
 
         _db.TripDocuments.Add(doc);
         await _db.SaveChangesAsync();
         await _db.Entry(doc).Reference(d => d.OwnerUser).LoadAsync();
+        await _db.Entry(doc).Reference(d => d.Activity).LoadAsync();
 
         return MapDocument(doc);
     }
@@ -279,12 +351,17 @@ public class GroupService : IGroupService
         doc.Title = dto.Title.Trim();
         doc.Kind = string.IsNullOrWhiteSpace(dto.Kind) ? "other" : dto.Kind;
         doc.Note = dto.Note;
-        doc.FileUrl = dto.FileUrl;
+        // An uploaded file keeps its own URL — editing the details must not
+        // detach the file, and the edit form does not offer to replace it.
+        if (doc.StoredFileName is null)
+            doc.FileUrl = dto.FileUrl;
         doc.ExpiresAt = dto.ExpiresAt;
         doc.OwnerUserId = dto.OwnerUserId;
+        doc.ActivityId = await ValidateActivityAsync(tripId, dto.ActivityId);
 
         await _db.SaveChangesAsync();
         await _db.Entry(doc).Reference(d => d.OwnerUser).LoadAsync();
+        await _db.Entry(doc).Reference(d => d.Activity).LoadAsync();
 
         return MapDocument(doc);
     }
@@ -296,6 +373,10 @@ public class GroupService : IGroupService
         var doc = await _db.TripDocuments
             .FirstOrDefaultAsync(d => d.Id == documentId && d.TripId == tripId)
             ?? throw new Exception("Document not found.");
+
+        // Drop the file too, otherwise the disk fills with orphans.
+        if (!string.IsNullOrWhiteSpace(doc.StoredFileName))
+            _storage.Delete(tripId, doc.StoredFileName);
 
         _db.TripDocuments.Remove(doc);
         await _db.SaveChangesAsync();

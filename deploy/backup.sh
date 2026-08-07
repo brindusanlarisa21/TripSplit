@@ -19,5 +19,14 @@ docker compose exec -T db \
 
 echo "$(date -Iseconds) wrote ${OUT}"
 
+# Uploaded documents live in a volume, so the database dump alone would restore
+# rows pointing at files that no longer exist.
+docker run --rm \
+  -v "${COMPOSE_PROJECT_NAME:-tripsplit}_documents:/data:ro" \
+  -v "$PWD/backups:/backups" \
+  alpine tar czf "/backups/documents_${STAMP}.tar.gz" -C /data . 2>/dev/null \
+  && echo "$(date -Iseconds) wrote documents_${STAMP}.tar.gz"
+
 # Keep a fortnight; older dumps are rarely what you want and fill the disk.
 find ./backups -name 'tripsplit_*.sql.gz' -mtime +14 -delete
+find ./backups -name 'documents_*.tar.gz' -mtime +14 -delete

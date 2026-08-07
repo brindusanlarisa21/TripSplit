@@ -47,7 +47,8 @@ public record CreateDocumentDto(
     string? Note,
     string? FileUrl,
     DateTime? ExpiresAt,
-    int? OwnerUserId
+    int? OwnerUserId,
+    int? ActivityId = null
 );
 
 public record DocumentDto(
@@ -60,5 +61,11 @@ public record DocumentDto(
     int? OwnerUserId,
     string? OwnerUserName,
     bool IsExpiringSoon,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    int? ActivityId,
+    string? ActivityTitle,
+    /// <summary>Set when a file was uploaded; the client downloads it from
+    /// /trips/{tripId}/documents/{id}/file rather than reading a path.</summary>
+    string? OriginalFileName,
+    long? SizeBytes
 );
