@@ -21,6 +21,12 @@ ENV ASPNETCORE_URLS=http://+:8080
 ENV ASPNETCORE_ENVIRONMENT=Production
 EXPOSE 8080
 
+# Uploads land here. The directory has to exist in the image, owned by the user
+# the process runs as: Docker seeds a fresh named volume from the image path,
+# and a path that is not there yet yields a root-owned volume the app cannot
+# write to.
+RUN mkdir -p /app/documents && chown app:app /app/documents
+
 # The .NET runtime images already ship a non-root user called `app`; the image
 # no longer carries adduser, so use what is there rather than creating one.
 USER app
