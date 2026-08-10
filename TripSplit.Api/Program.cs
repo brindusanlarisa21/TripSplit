@@ -47,6 +47,8 @@ builder.Services.AddScoped<ISettlementService, SettlementService>();
 builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 builder.Services.AddSingleton<IDocumentStorage, FileDocumentStorage>();
+builder.Services.AddScoped<IPushNotificationService, WebPushNotificationService>();
+builder.Services.AddSingleton<TripPresenceTracker>();
 builder.Services.AddScoped<IActivityProposalService, ActivityProposalService>();
 
 // JWT

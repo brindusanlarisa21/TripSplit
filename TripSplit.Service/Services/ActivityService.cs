@@ -10,10 +10,12 @@ namespace TripSplit.Service.Services;
 public class ActivityService : IActivityService
 {
     private readonly AppDbContext _db;
+    private readonly IPushNotificationService _push;
 
-    public ActivityService(AppDbContext db)
+    public ActivityService(AppDbContext db, IPushNotificationService push)
     {
         _db = db;
+        _push = push;
     }
 
     public async Task<List<ActivityResponseDto>> GetTripActivitiesAsync(int tripId, int userId)
@@ -53,7 +55,24 @@ public class ActivityService : IActivityService
         _db.Activities.Add(activity);
         await _db.SaveChangesAsync();
 
+        await NotifyOthersAsync(tripId, userId,
+            body: $"{dto.Title} a fost adăugat(ă) în plan", url: $"/trips/{tripId}?tab=plan");
+
         return MapToDto(activity);
+    }
+
+    /// <summary>Pushes to every trip member except the one who triggered the
+    /// event — they already know, they just did it.</summary>
+    private async Task NotifyOthersAsync(int tripId, int actingUserId, string body, string url)
+    {
+        var trip = await _db.Trips.FindAsync(tripId);
+        var memberIds = await _db.TripMembers
+            .Where(m => m.TripId == tripId && m.UserId != actingUserId)
+            .Select(m => m.UserId)
+            .ToListAsync();
+
+        if (memberIds.Count > 0)
+            await _push.NotifyUsersAsync(memberIds, trip?.Title ?? "TripSplit", body, url);
     }
 
     public async Task<ActivityResponseDto> UpdateActivityAsync(int tripId, int activityId, CreateActivityDto dto, int userId)

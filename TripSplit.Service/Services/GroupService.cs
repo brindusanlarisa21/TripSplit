@@ -13,17 +13,33 @@ public class GroupService : IGroupService
 {
     private readonly AppDbContext _db;
     private readonly IDocumentStorage _storage;
+    private readonly IPushNotificationService _push;
     private readonly string _frontendBaseUrl;
 
     // Ambiguous characters (0/O, 1/I/L) are left out so codes can be read out loud.
     private const string CodeAlphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private const int InviteDays = 14;
 
-    public GroupService(AppDbContext db, IConfiguration config, IDocumentStorage storage)
+    public GroupService(AppDbContext db, IConfiguration config, IDocumentStorage storage, IPushNotificationService push)
     {
         _db = db;
         _storage = storage;
+        _push = push;
         _frontendBaseUrl = config["Frontend:BaseUrl"]?.TrimEnd('/') ?? "http://localhost:5173";
+    }
+
+    /// <summary>Pushes to every trip member except the one who triggered the
+    /// event — they already know, they just did it.</summary>
+    private async Task NotifyOthersAsync(int tripId, int actingUserId, string body, string url)
+    {
+        var trip = await _db.Trips.FindAsync(tripId);
+        var memberIds = await _db.TripMembers
+            .Where(m => m.TripId == tripId && m.UserId != actingUserId)
+            .Select(m => m.UserId)
+            .ToListAsync();
+
+        if (memberIds.Count > 0)
+            await _push.NotifyUsersAsync(memberIds, trip?.Title ?? "TripSplit", body, url);
     }
 
     // ---------------- helpers ----------------
@@ -286,6 +302,8 @@ public class GroupService : IGroupService
         await _db.Entry(doc).Reference(d => d.OwnerUser).LoadAsync();
         await _db.Entry(doc).Reference(d => d.Activity).LoadAsync();
 
+        await NotifyOthersAsync(tripId, userId, body: $"Document nou: {title}", url: $"/trips/{tripId}?tab=members");
+
         return MapDocument(doc);
     }
 
@@ -332,6 +350,8 @@ public class GroupService : IGroupService
         await _db.SaveChangesAsync();
         await _db.Entry(doc).Reference(d => d.OwnerUser).LoadAsync();
         await _db.Entry(doc).Reference(d => d.Activity).LoadAsync();
+
+        await NotifyOthersAsync(tripId, userId, body: $"Document nou: {doc.Title}", url: $"/trips/{tripId}?tab=members");
 
         return MapDocument(doc);
     }
