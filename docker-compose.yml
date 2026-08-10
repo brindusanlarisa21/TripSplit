@@ -52,6 +52,9 @@ services:
       Email__Password: ${EMAIL_PASSWORD}
       Email__FromAddress: ${EMAIL_FROM_ADDRESS}
       Email__FromName: ${EMAIL_FROM_NAME:-TripSplit}
+      Push__VapidPublicKey: ${PUSH_VAPID_PUBLIC_KEY}
+      Push__VapidPrivateKey: ${PUSH_VAPID_PRIVATE_KEY}
+      Push__VapidSubject: ${PUSH_VAPID_SUBJECT:-mailto:support@tripsplit.abrdns.com}
       # Workstation GC keeps the heap far smaller than the server default,
       # which sizes itself against the machine and would dominate 1 GB.
       DOTNET_gcServer: "0"

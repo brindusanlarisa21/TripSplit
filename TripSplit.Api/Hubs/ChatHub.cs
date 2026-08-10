@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using TripSplit.Common.Models;
 using TripSplit.Service.Data;
+using TripSplit.Service.Interfaces;
 
 namespace TripSplit.Api.Hubs;
 
@@ -11,8 +12,15 @@ namespace TripSplit.Api.Hubs;
 public class ChatHub : Hub
 {
     private readonly AppDbContext _db;
+    private readonly IPushNotificationService _push;
+    private readonly TripPresenceTracker _presence;
 
-    public ChatHub(AppDbContext db) => _db = db;
+    public ChatHub(AppDbContext db, IPushNotificationService push, TripPresenceTracker presence)
+    {
+        _db = db;
+        _push = push;
+        _presence = presence;
+    }
 
     public async Task JoinTrip(int tripId)
     {
@@ -21,11 +29,19 @@ public class ChatHub : Hub
         if (!isMember) throw new HubException("Access denied.");
 
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupName(tripId));
+        _presence.Join(Context.ConnectionId, tripId, userId);
     }
 
     public async Task LeaveTrip(int tripId)
     {
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, GroupName(tripId));
+        _presence.Leave(Context.ConnectionId, tripId, GetUserId());
+    }
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        _presence.Disconnected(Context.ConnectionId);
+        return base.OnDisconnectedAsync(exception);
     }
 
     public async Task SendMessage(int tripId, string text)
@@ -59,6 +75,18 @@ public class ChatHub : Hub
             text = message.Text,
             sentAt = message.SentAt,
         });
+
+        // Awaited rather than fired-and-forgotten: _db is scoped to this hub
+        // invocation and would be disposed out from under a detached task.
+        var memberIds = await _db.TripMembers
+            .Where(m => m.TripId == tripId && m.UserId != userId)
+            .Select(m => m.UserId)
+            .ToListAsync();
+        memberIds = memberIds.Where(id => !_presence.IsPresent(tripId, id)).ToList();
+        if (memberIds.Count > 0)
+        {
+            await _push.NotifyUsersAsync(memberIds, user.Name, message.Text, $"/trips/{tripId}?tab=chat");
+        }
     }
 
     private int GetUserId() =>

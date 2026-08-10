@@ -25,6 +25,7 @@ public class AppDbContext : DbContext
     public DbSet<TripDocument> TripDocuments => Set<TripDocument>();
     public DbSet<AiMessage> AiMessages => Set<AiMessage>();
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -248,6 +249,18 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(d => d.ActivityId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<PushSubscription>()
+            .HasOne(s => s.User)
+            .WithMany()
+            .HasForeignKey(s => s.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // A subscription is only meaningful once — re-subscribing the same
+        // browser (a page reload re-runs the flow) should replace it, not pile up.
+        modelBuilder.Entity<PushSubscription>()
+            .HasIndex(s => s.Endpoint)
+            .IsUnique();
 
         modelBuilder.Entity<AiMessage>()
             .HasOne(m => m.Trip)
