@@ -20,6 +20,7 @@ public class ExpenseService : IExpenseService
     {
         await EnsureMemberAsync(tripId, userId);
 
+        var currency = await GetTripCurrencyAsync(tripId);
         var expenses = await _db.Expenses
             .Include(e => e.PaidBy)
             .Include(e => e.Splits)
@@ -27,13 +28,14 @@ public class ExpenseService : IExpenseService
             .OrderByDescending(e => e.CreatedAt)
             .ToListAsync();
 
-        return expenses.Select(e => MapToDto(e, userId)).ToList();
+        return expenses.Select(e => MapToDto(e, userId, currency)).ToList();
     }
 
     public async Task<BalancesResponseDto> GetBalancesAsync(int tripId, int userId)
     {
         await EnsureMemberAsync(tripId, userId);
 
+        var currency = await GetTripCurrencyAsync(tripId);
         var expenses = await _db.Expenses
             .Include(e => e.PaidBy)
             .Include(e => e.Splits)
@@ -74,9 +76,9 @@ public class ExpenseService : IExpenseService
             var net = aOwesB - bOwesA;
 
             if (net > 0.005m && members.ContainsKey(a) && members.ContainsKey(b))
-                debts.Add(new DebtDto(a, members[a].Name, b, members[b].Name, Math.Round(net, 2), "USD", false, members[b].PaymentLink));
+                debts.Add(new DebtDto(a, members[a].Name, b, members[b].Name, Math.Round(net, 2), currency, false, members[b].PaymentLink));
             else if (net < -0.005m && members.ContainsKey(a) && members.ContainsKey(b))
-                debts.Add(new DebtDto(b, members[b].Name, a, members[a].Name, Math.Round(-net, 2), "USD", false, members[a].PaymentLink));
+                debts.Add(new DebtDto(b, members[b].Name, a, members[a].Name, Math.Round(-net, 2), currency, false, members[a].PaymentLink));
         }
 
         var youOwe = debts.Where(d => d.FromUserId == userId).Sum(d => d.Amount);
@@ -89,6 +91,8 @@ public class ExpenseService : IExpenseService
     public async Task<ExpenseResponseDto> CreateExpenseAsync(int tripId, CreateExpenseDto dto, int userId)
     {
         await EnsureMemberAsync(tripId, userId);
+
+        var currency = await GetTripCurrencyAsync(tripId);
 
         if (!Enum.TryParse<ExpenseCategory>(dto.Category, true, out var category))
             throw new Exception("Invalid category.");
@@ -122,7 +126,7 @@ public class ExpenseService : IExpenseService
         await _db.Entry(expense).Reference(e => e.PaidBy).LoadAsync();
         await _db.Entry(expense).Collection(e => e.Splits).LoadAsync();
 
-        return MapToDto(expense, userId);
+        return MapToDto(expense, userId, currency);
     }
 
     public async Task DeleteExpenseAsync(int tripId, int expenseId, int userId)
@@ -173,6 +177,7 @@ public class ExpenseService : IExpenseService
     {
         await EnsureMemberAsync(tripId, userId);
 
+        var currency = await GetTripCurrencyAsync(tripId);
         var expense = await _db.Expenses
             .Include(e => e.PaidBy)
             .Include(e => e.Splits)
@@ -228,7 +233,7 @@ public class ExpenseService : IExpenseService
 
         await _db.Entry(expense).Reference(e => e.PaidBy).LoadAsync();
 
-        return MapToDto(expense, userId);
+        return MapToDto(expense, userId, currency);
     }
 
     private async Task EnsureMemberAsync(int tripId, int userId)
@@ -238,7 +243,16 @@ public class ExpenseService : IExpenseService
             throw new Exception("Access denied.");
     }
 
-    private static ExpenseResponseDto MapToDto(Expense e, int userId)
+    /// <summary>All expenses in a trip are summed together with no currency
+    /// conversion, so they share the trip's own currency rather than each
+    /// carrying one of their own.</summary>
+    private async Task<string> GetTripCurrencyAsync(int tripId)
+    {
+        var currency = await _db.Trips.Where(t => t.Id == tripId).Select(t => t.Currency).FirstOrDefaultAsync();
+        return string.IsNullOrWhiteSpace(currency) ? "EUR" : currency;
+    }
+
+    private static ExpenseResponseDto MapToDto(Expense e, int userId, string currency)
     {
         var userSplit = e.Splits.FirstOrDefault(s => s.UserId == userId);
         var youPaid = e.PaidByUserId == userId;
@@ -269,7 +283,7 @@ public class ExpenseService : IExpenseService
             yourShare,
             youPaid,
             settled,
-            "USD",
+            currency,
             e.Splits.Count,
             e.CreatedAt
         );
