@@ -4,7 +4,8 @@ public record CreateSettlementDto(
     int FromUserId,
     int ToUserId,
     decimal Amount,
-    string Method   // "Cash" | "Card"
+    string Method,   // "Cash" | "Card"
+    string Currency
 );
 
 public record SettlementResponseDto(
