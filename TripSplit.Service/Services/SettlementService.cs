@@ -31,7 +31,7 @@ public class SettlementService : ISettlementService
             Status = SettlementStatus.Completed,
         };
 
-        await MarkSplitsSettledAsync(tripId, dto.FromUserId, dto.ToUserId);
+        await MarkSplitsSettledAsync(tripId, dto.FromUserId, dto.ToUserId, dto.Currency);
 
         _db.Settlements.Add(settlement);
         await _db.SaveChangesAsync();
@@ -41,14 +41,17 @@ public class SettlementService : ISettlementService
 
     public Task HandleStripeWebhookAsync(string payload, string signature) => Task.CompletedTask;
 
-    private async Task MarkSplitsSettledAsync(int tripId, int fromUserId, int toUserId)
+    private async Task MarkSplitsSettledAsync(int tripId, int fromUserId, int toUserId, string currency)
     {
+        // Scoped to one currency — settling the EUR debt between two people
+        // must not also mark a separate RON debt between them as paid.
         var splits = await _db.ExpenseSplits
             .Include(s => s.Expense)
             .Where(s =>
                 s.Expense.TripId == tripId &&
                 s.UserId == fromUserId &&
                 s.Expense.PaidByUserId == toUserId &&
+                s.Expense.Currency == currency &&
                 !s.IsSettled)
             .ToListAsync();
 

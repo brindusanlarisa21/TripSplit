@@ -5,17 +5,19 @@ public record CreateExpenseDto(
     decimal Amount,
     string Category,
     int PaidByUserId,
-    List<int> SplitAmong
+    List<int> SplitAmong,
+    string? Currency = null
 );
 
-public record SettleDebtDto(int FromUserId, int ToUserId);
+public record SettleDebtDto(int FromUserId, int ToUserId, string Currency);
 
 public record UpdateExpenseDto(
     string? Title,
     decimal? Amount,
     string? Category,
     int? PaidByUserId,
-    List<int>? SplitAmong
+    List<int>? SplitAmong,
+    string? Currency
 );
 
 public record ExpenseResponseDto(
@@ -30,13 +32,23 @@ public record ExpenseResponseDto(
     bool Settled,
     string Currency,
     int SplitCount,
+    List<int> SplitAmong,
     DateTime CreatedAt
 );
 
-public record BalancesResponseDto(
+/// <summary>Nothing converts between currencies, so "how much net" only means
+/// something within one currency at a time — a trip that mixes EUR and RON
+/// gets one of these per currency rather than one number that quietly adds
+/// them together.</summary>
+public record CurrencyBalanceDto(
+    string Currency,
     decimal Net,
     decimal YouOwe,
-    decimal YouAreOwed,
+    decimal YouAreOwed
+);
+
+public record BalancesResponseDto(
+    List<CurrencyBalanceDto> ByCurrency,
     List<DebtDto> Debts
 );
 

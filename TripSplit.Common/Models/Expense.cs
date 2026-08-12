@@ -8,6 +8,7 @@ public class Expense
     public int TripId { get; set; }
     public string Title { get; set; } = string.Empty;
     public decimal Amount { get; set; }
+    public string Currency { get; set; } = "EUR";
     public ExpenseCategory Category { get; set; } = ExpenseCategory.Food;
     public int PaidByUserId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
